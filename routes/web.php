@@ -17,11 +17,14 @@ use App\Http\Controllers\DashboardController;
 // ─── Public Routes ───────────────────────────────────────────────────────────
 
 Route::get('/', function () {
-    // Fetch some basic stats for the landing page
+    // Admins go straight to admin panel
+    if (auth()->check() && auth()->user()->isAdmin()) {
+        return redirect()->route('admin.dashboard');
+    }
     $stats = [
-        'reports' => \App\Models\Incident::count(),
+        'reports'  => \App\Models\Incident::count(),
         'resolved' => \App\Models\Incident::where('status', 'resolved')->count(),
-        'users' => \App\Models\User::where('role', 'student')->count(),
+        'users'    => \App\Models\User::where('role', 'student')->count(),
     ];
     return view('welcome', compact('stats'));
 })->name('home');

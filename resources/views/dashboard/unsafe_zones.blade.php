@@ -1,69 +1,125 @@
 @extends('layouts.app')
-
-@section('title', __('messages.unsafe_zones'))
+@section('title', 'Unsafe Zones')
 
 @section('content')
+
 <div class="page-header">
-    <h2>⚠️ {{ __('messages.unsafe_zones') }}</h2>
+  <div>
+    <div class="page-title">Unsafe Zone Monitor</div>
+    <div class="page-subtitle">Location-based risk assessment from all campus reports</div>
+  </div>
 </div>
 
-<div class="alert alert-warning">
-    ⚠️ The following locations have the highest number of reported incidents on campus. Stay alert in these areas.
-</div>
-
-<div class="card">
+<div class="zone-grid">
+  {{-- Chart --}}
+  <div class="card" style="display:flex;flex-direction:column;">
     <div class="card-header">
-        <span class="card-title">📍 Location-wise Incident Count</span>
-        <span style="color:var(--text-muted); font-size:0.85rem;">Sorted by number of reports</span>
+      <span class="card-title">Location Risk Map</span>
+    </div>
+    <div style="flex:1;position:relative;min-height:320px;">
+      <canvas id="zoneChart"></canvas>
+    </div>
+  </div>
+
+  {{-- Bars list --}}
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Critical Zones Overview</span>
     </div>
 
-    @if($unsafeZones->isEmpty())
-        <div class="alert alert-info">No incidents reported yet.</div>
-    @else
-        @php $maxCount = $unsafeZones->max('report_count'); @endphp
-        @foreach($unsafeZones as $zone)
-        <div class="zone-bar-wrapper" style="margin-bottom:16px;">
-            <div class="zone-bar-label">
-                <span style="font-weight:600;">📍 {{ $zone->location }}</span>
-                <span>
-                    <strong style="color:var(--danger);">{{ $zone->report_count }}</strong>
-                    {{ Str::plural('incident', $zone->report_count) }}
-                </span>
-            </div>
-            <div class="zone-bar-track" style="height:18px;">
-                <div class="zone-bar-fill" style="width: {{ $maxCount ? ($zone->report_count / $maxCount * 100) : 0 }}%;"></div>
-            </div>
+    @php $max = $unsafeZones->max('report_count') ?: 1; @endphp
+    @forelse($unsafeZones as $zone)
+      @php
+        $pct      = round($zone->report_count / $max * 100);
+        $risk     = $pct > 70 ? 'High' : ($pct > 30 ? 'Medium' : 'Low');
+        $barClass = $pct > 70 ? 'zone-bar-high' : ($pct > 30 ? 'zone-bar-medium' : 'zone-bar-low');
+        $primary  = $categoryByZone->where('location', $zone->location)->first();
+      @endphp
+      <div class="zone-bar-row">
+        <div class="zone-bar-top">
+          <div>
+            <span style="font-weight:500;font-size:.9rem;">{{ $zone->location }}</span>
+            <span class="badge badge-{{ $pct>70 ? 'danger' : ($pct>30 ? 'warning' : 'resolved') }}" style="margin-left:8px;">{{ $risk }} Risk</span>
+          </div>
+          <span style="font-size:.85rem;font-weight:600;">{{ $zone->report_count }} reports</span>
         </div>
-        @endforeach
-    @endif
+        <div class="zone-bar-track">
+          <div class="zone-bar-fill {{ $barClass }}" style="width:{{ $pct }}%"></div>
+        </div>
+        @if($primary)
+          <div style="font-size:.75rem;color:var(--muted);margin-top:4px;">Primary concern: {{ ucfirst(str_replace('_',' ',$primary->category)) }}</div>
+        @endif
+      </div>
+    @empty
+      <p style="color:var(--muted);text-align:center;padding:32px 0;">No incident data available.</p>
+    @endforelse
+  </div>
 </div>
 
-{{-- Category breakdown per zone --}}
-<div class="card">
-    <div class="card-header">
-        <span class="card-title">📊 Category Breakdown by Zone</span>
-    </div>
-    <div class="table-wrapper">
-        <table>
-            <thead>
-                <tr>
-                    <th>Location</th>
-                    <th>Top Category</th>
-                    <th>Count</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse($categoryByZone as $item)
-                <tr>
-                    <td><strong>{{ $item->location }}</strong></td>
-                    <td>{{ ucfirst(str_replace('_', ' ', $item->category)) }}</td>
-                    <td><span class="badge badge-review">{{ $item->cnt }}</span></td>
-                </tr>
-                @empty
-                <tr><td colspan="3" style="text-align:center; color:var(--text-muted);">No data.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
+{{-- Detail table --}}
+<div class="table-wrap" style="margin-top:20px;">
+  <table>
+    <thead>
+      <tr>
+        <th>Location</th>
+        <th>Risk Level</th>
+        <th>Total Incidents</th>
+        <th>Primary Concern</th>
+      </tr>
+    </thead>
+    <tbody>
+      @forelse($unsafeZones as $zone)
+        @php
+          $pct     = round($zone->report_count / $max * 100);
+          $risk    = $pct > 70 ? 'High' : ($pct > 30 ? 'Medium' : 'Low');
+          $bc      = $pct > 70 ? 'badge-danger' : ($pct > 30 ? 'badge-warning' : 'badge-resolved');
+          $primary = $categoryByZone->where('location', $zone->location)->first();
+        @endphp
+        <tr>
+          <td style="font-weight:500;">{{ $zone->location }}</td>
+          <td><span class="badge {{ $bc }}">{{ $risk }} Risk</span></td>
+          <td style="font-weight:600;">{{ $zone->report_count }}</td>
+          <td style="color:var(--muted);font-size:.85rem;">{{ $primary ? ucfirst(str_replace('_',' ',$primary->category)) : '—' }}</td>
+        </tr>
+      @empty
+        <tr><td colspan="4" style="text-align:center;padding:32px;color:var(--muted);">No data available.</td></tr>
+      @endforelse
+    </tbody>
+  </table>
 </div>
+
 @endsection
+
+@push('scripts')
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const raw  = @json($unsafeZones);
+  const top  = raw.slice(0, 8);
+  const maxV = Math.max(...top.map(d => d.report_count), 1);
+
+  new Chart(document.getElementById('zoneChart'), {
+    type: 'polarArea',
+    data: {
+      labels: top.map(d => d.location),
+      datasets: [{
+        data: top.map(d => d.report_count),
+        backgroundColor: top.map(d => {
+          const r = d.report_count / maxV;
+          return r > 0.7 ? 'rgba(248,113,113,.55)' : r > 0.3 ? 'rgba(250,204,21,.55)' : 'rgba(74,222,128,.55)';
+        }),
+        borderWidth: 1,
+        borderColor: '#2e2f33',
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position:'right', labels:{ color:'#9b9ba3', font:{ family:'Inter', size:11 }, boxWidth:12 } }
+      },
+      scales: { r: { ticks:{ display:false }, grid:{ color:'#2e2f33' } } }
+    }
+  });
+});
+</script>
+@endpush
